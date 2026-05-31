@@ -6,8 +6,8 @@
 <title>SPACE BLASTER</title>
 <style>
 * { margin:0; padding:0; box-sizing:border-box; }
-body { background:#000; display:flex; justify-content:center; align-items:center; height:100vh; overflow:hidden; touch-action:none; }
-canvas { image-rendering:pixelated; display:block; cursor:crosshair; }
+body { background:#000; margin:0; overflow:hidden; touch-action:none; }
+canvas { image-rendering:pixelated; display:block; position:fixed; cursor:crosshair; }
 </style>
 </head>
 <body>
@@ -17,14 +17,19 @@ const canvas = document.getElementById('c');
 const ctx = canvas.getContext('2d');
 const GW = 800, GH = 500;
 
-let scaleX = 1, scaleY = 1, offX = 0, offY = 0;
-function resize() {
-  const s = Math.min(window.innerWidth / GW, window.innerHeight / GH);
-  canvas.width = GW; canvas.height = GH;
-  canvas.style.width = GW*s+'px'; canvas.style.height = GH*s+'px';
-  scaleX = s; scaleY = s;
-  offX = (window.innerWidth - GW*s)/2;
-  offY = (window.innerHeight - GH*s)/2;
+let scaleX=1, scaleY=1, offX=0, offY=0, cropY=0;
+function resize(){
+  // Math.max → 画面全体を埋める（端が少しはみ出る場合はclip）
+  const s = Math.max(window.innerWidth/GW, window.innerHeight/GH);
+  canvas.width=GW; canvas.height=GH;
+  const cw=~~(GW*s), ch=~~(GH*s);
+  canvas.style.width=cw+'px'; canvas.style.height=ch+'px';
+  canvas.style.left=~~((window.innerWidth-cw)/2)+'px';
+  canvas.style.top=~~((window.innerHeight-ch)/2)+'px';
+  scaleX=s; scaleY=s;
+  offX=(window.innerWidth-cw)/2;
+  offY=(window.innerHeight-ch)/2;
+  cropY=Math.max(0,-offY/s); // 上下に隠れるゲームピクセル数
 }
 window.addEventListener('resize', resize); resize();
 
@@ -197,7 +202,7 @@ class Player {
     const spdMul=[1,1.7,2.3];
     const spd=this.spd*(spdMul[this.pw.speed||0]);
     this.x=clamp(this.x+inp.dx*spd,this.w/2,GW*.42);
-    this.y=clamp(this.y+inp.dy*spd,this.h/2,GH-this.h/2);
+    this.y=clamp(this.y+inp.dy*spd,this.h/2+cropY,GH-this.h/2-cropY);
     // 常時オートファイア
     this.fTimer--;
     if(this.fTimer<=0){ this.fire(); this.fTimer=this.fRate; }
@@ -473,14 +478,14 @@ class Boss {
     else drawBoss3(x,y,f,this.phase);
     ctx.globalAlpha=1;
     // HP bar at top
-    const bw=220, bx=GW/2-110;
-    px(bx,14,bw,13,'#222');
+    const bw=220, bx=GW/2-110, byt=cropY+14;
+    px(bx,byt,bw,13,'#222');
     const r=this.hp/this.maxHp;
     const hc=r>.5?'#ff4400':r>.25?'#ff8800':'#ff0000';
-    px(bx,14,bw*r,13,hc);
-    ctx.strokeStyle='#888'; ctx.lineWidth=1; ctx.strokeRect(bx,14,bw,13);
+    px(bx,byt,bw*r,13,hc);
+    ctx.strokeStyle='#888'; ctx.lineWidth=1; ctx.strokeRect(bx,byt,bw,13);
     ctx.fillStyle='#fff'; ctx.font='bold 10px monospace'; ctx.textAlign='center';
-    ctx.fillText('BOSS: '+this.name,GW/2,12);
+    ctx.fillText('BOSS: '+this.name,GW/2,cropY+12);
   }
 }
 function drawBoss1(x,y,f,ph){
@@ -778,45 +783,46 @@ function render(){
 }
 
 function drawHUD(){
-  // HP bar（クラッシュ中は空欄）
-  px(10,10,160,14,'#333');
+  const T=cropY+6; // 上端の安全ライン
+  // HP bar
+  px(10,T+4,160,14,'#333');
   if(player){
     const hr=player.hp/player.maxHp;
-    px(10,10,160*hr,14,hr>.5?'#00ee00':hr>.25?'#eeaa00':'#ee0000');
-    ctx.strokeStyle='#888'; ctx.lineWidth=1; ctx.strokeRect(10,10,160,14);
+    px(10,T+4,160*hr,14,hr>.5?'#00ee00':hr>.25?'#eeaa00':'#ee0000');
+    ctx.strokeStyle='#888'; ctx.lineWidth=1; ctx.strokeRect(10,T+4,160,14);
     ctx.fillStyle='#fff'; ctx.font='9px monospace'; ctx.textAlign='left'; ctx.textBaseline='middle';
-    ctx.fillText(`HP ${player.hp}/${player.maxHp}`,14,17); ctx.textBaseline='alphabetic';
+    ctx.fillText(`HP ${player.hp}/${player.maxHp}`,14,T+11); ctx.textBaseline='alphabetic';
   } else {
-    ctx.strokeStyle='#555'; ctx.lineWidth=1; ctx.strokeRect(10,10,160,14);
+    ctx.strokeStyle='#555'; ctx.lineWidth=1; ctx.strokeRect(10,T+4,160,14);
   }
   // Lives
   ctx.fillStyle='#00ccff'; ctx.font='bold 12px monospace'; ctx.textAlign='left';
-  ctx.fillText(`✦ x${G.lives}`,10,40);
+  ctx.fillText(`✦ x${G.lives}`,10,T+34);
   // Score
   ctx.fillStyle='#ffff00'; ctx.font='bold 14px monospace'; ctx.textAlign='right';
-  ctx.fillText(`${G.score.toString().padStart(8,'0')}`,GW-10,22);
+  ctx.fillText(`${G.score.toString().padStart(8,'0')}`,GW-10,T+16);
   ctx.fillStyle='#888'; ctx.font='10px monospace';
-  ctx.fillText(`HI ${G.hi.toString().padStart(8,'0')}`,GW-10,36);
+  ctx.fillText(`HI ${G.hi.toString().padStart(8,'0')}`,GW-10,T+30);
   // Stage
   ctx.fillStyle='#aaa'; ctx.textAlign='center'; ctx.font='11px monospace';
-  ctx.fillText(`── STAGE ${G.stage} ──`,GW/2,11);
-  // Pause hint
+  ctx.fillText(`── STAGE ${G.stage} ──`,GW/2,T+5);
+  // Pause hint (下端)
   ctx.fillStyle='#555'; ctx.textAlign='right'; ctx.font='9px monospace';
-  ctx.fillText('P / Esc : PAUSE',GW-10,GH-6);
-  // Powerup icons (persistent until death)
+  ctx.fillText('P / Esc : PAUSE',GW-10,GH-cropY-4);
+  // Powerup icons
   if(player){
     let px2=10;
     const pc={speed:'#00ff88',double:'#ffff00',triple:'#ff8800'};
     const pl2={speed:'SPD',double:'DBL',triple:'TRP'};
     for(const [k,v] of Object.entries(player.pw)){
       if(v){ ctx.fillStyle=pc[k]||'#fff'; ctx.strokeStyle=pc[k]||'#fff'; ctx.lineWidth=v>=2?2:1;
-        ctx.strokeRect(px2,46,28,14); ctx.font='bold 9px monospace'; ctx.textAlign='center'; ctx.textBaseline='middle';
+        ctx.strokeRect(px2,T+40,28,14); ctx.font='bold 9px monospace'; ctx.textAlign='center'; ctx.textBaseline='middle';
         const lbl=(pl2[k]||k.slice(0,3).toUpperCase())+(v>=2?'★':'');
-        ctx.fillText(lbl,px2+14,53); ctx.textBaseline='alphabetic'; px2+=33; }
+        ctx.fillText(lbl,px2+14,T+47); ctx.textBaseline='alphabetic'; px2+=33; }
     }
     if(player.shield){ ctx.fillStyle='#4488ff'; ctx.strokeStyle='#4488ff'; ctx.lineWidth=1;
-      ctx.strokeRect(px2,46,28,14); ctx.font='bold 9px monospace'; ctx.textAlign='center'; ctx.textBaseline='middle';
-      ctx.fillText(`SH ${Math.ceil(player.shieldT/60)}s`,px2+14,53); ctx.textBaseline='alphabetic'; }
+      ctx.strokeRect(px2,T+40,28,14); ctx.font='bold 9px monospace'; ctx.textAlign='center'; ctx.textBaseline='middle';
+      ctx.fillText(`SH ${Math.ceil(player.shieldT/60)}s`,px2+14,T+47); ctx.textBaseline='alphabetic'; }
   }
 }
 
