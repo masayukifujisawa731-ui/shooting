@@ -67,6 +67,8 @@ canvas.addEventListener('click', e=>{
   handleTouchMenu();
 });
 
+const JRAD=50; // ジョイスティック半径（ゲーム座標）
+
 function getInput(){
   let dx=0, dy=0;
   if(keys['ArrowLeft']||keys['KeyA']) dx-=1;
@@ -74,11 +76,34 @@ function getInput(){
   if(keys['ArrowUp']||keys['KeyW'])   dy-=1;
   if(keys['ArrowDown']||keys['KeyS']) dy+=1;
   if(touch.move){
-    const ddx=touch.mx-touch.sx, ddy=touch.my-touch.sy;
+    let ddx=touch.mx-touch.sx, ddy=touch.my-touch.sy;
     const d=Math.sqrt(ddx*ddx+ddy*ddy);
-    if(d>12){ dx=ddx/Math.max(d,60); dy=ddy/Math.max(d,60); }
+    // フローティング: 半径を超えたらベースをついてくる
+    if(d>JRAD){
+      touch.sx=touch.mx-(ddx/d)*JRAD;
+      touch.sy=touch.my-(ddy/d)*JRAD;
+      ddx=touch.mx-touch.sx; ddy=touch.my-touch.sy;
+    }
+    if(d>8){ dx=clamp(ddx/JRAD,-1,1); dy=clamp(ddy/JRAD,-1,1); }
   }
   return {dx, dy};
+}
+
+function drawJoystick(){
+  if(!touch.move) return;
+  const bx=~~touch.sx, by=~~touch.sy;
+  const ddx=touch.mx-touch.sx, ddy=touch.my-touch.sy;
+  const d=Math.sqrt(ddx*ddx+ddy*ddy);
+  const kx=bx+(d>JRAD?(ddx/d)*JRAD:ddx);
+  const ky=by+(d>JRAD?(ddy/d)*JRAD:ddy);
+  // ベース
+  ctx.fillStyle='rgba(255,255,255,0.07)';
+  ctx.strokeStyle='rgba(255,255,255,0.3)';
+  ctx.lineWidth=2;
+  ctx.beginPath(); ctx.arc(bx,by,JRAD,0,Math.PI*2); ctx.fill(); ctx.stroke();
+  // ノブ
+  ctx.fillStyle='rgba(255,255,255,0.55)';
+  ctx.beginPath(); ctx.arc(~~kx,~~ky,20,0,Math.PI*2); ctx.fill();
 }
 
 // ── Game State ──────────────────────────────────────────────
@@ -744,12 +769,7 @@ function render(){
     ctx.textBaseline='alphabetic';
   }
 
-  // Touch UI hints
-  if(touch.move){
-    ctx.strokeStyle='rgba(255,255,255,0.25)'; ctx.lineWidth=2;
-    ctx.beginPath(); ctx.arc(~~touch.sx,~~touch.sy,40,0,Math.PI*2); ctx.stroke();
-    ctx.beginPath(); ctx.arc(~~touch.mx,~~touch.my,14,0,Math.PI*2); ctx.fill();
-  }
+  drawJoystick();
 
   if(G.state==='STAGE_CLEAR') drawStageClear();
   if(G.state==='STAGE_WAIT') drawStageWait();
@@ -831,7 +851,7 @@ function drawMenu(){
   ctx.fillStyle='#888'; ctx.font='12px monospace';
   ctx.fillText('MOVE: Arrow Keys / WASD  |  PAUSE: P / Esc',GW/2,310);
   ctx.fillText('FIRE: Auto (always shooting)',GW/2,328);
-  ctx.fillText('TABLET: Touch & drag anywhere to move',GW/2,346);
+  ctx.fillText('MOBILE: タッチ＆ドラッグで移動（どこでもOK）',GW/2,346);
 
   ctx.fillStyle='#ffff44'; ctx.font='13px monospace';
   ctx.fillText(`HI-SCORE  ${G.hi.toString().padStart(8,'0')}`,GW/2,400);
